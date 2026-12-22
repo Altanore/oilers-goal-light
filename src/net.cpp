@@ -390,9 +390,16 @@ static void updates() {
 }
 
 // ---------------- Wi-Fi ----------------
+static void startName() {  // http://oilers-lamp.local, also during setup
+  MDNS.end();
+  if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+}
+
 static void apStart(bool first) {
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(SETUP_AP);
+  WiFi.AP.enableDhcpCaptivePortal();  // tells newer phones where the setup page is
+  startName();
   Lock l;
   app.apOn = true;
   app.firstSetup = first;
@@ -465,8 +472,7 @@ static void wifiLoop() {
       onlineAt = ms;
       downSince = 0;
       WiFi.setAutoReconnect(true);
-      MDNS.end();
-      if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+      startName();
       { Lock l; configTzTime(app.cfg.tz, "pool.ntp.org", "time.google.com", "time.cloudflare.com"); }
       logf("Connected to \"%s\", address %s", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
       setErr(ERR_WIFI, false);

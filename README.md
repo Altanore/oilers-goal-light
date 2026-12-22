@@ -6,7 +6,7 @@ gets scores from the NHL's public website. This is a fan project, not connected 
 ## Setting it up
 
 1. Plug the lamp in. The ring shows two slow blue dots.
-2. On your phone, join the Wi-Fi network **Oilers-Lamp-Setup**. A page opens by itself. If it doesn't, open `http://192.168.4.1`.
+2. On your phone, join the Wi-Fi network **Oilers-Lamp-Setup** and stay on it even if it says "no internet". If the setup page doesn't open by itself, turn off mobile data and open `http://192.168.4.1`.
 3. Pick your home Wi-Fi (2.4 GHz) and type its password.
 4. Put your phone back on your own Wi-Fi and open `http://oilers-lamp.local`, or the address the page showed you.
 
