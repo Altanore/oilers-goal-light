@@ -1,0 +1,46 @@
+# Tests and builds the firmware. When the number in VERSION is new, it also publishes a
+# release, and every lamp installs that by itself overnight.
+name: Build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the goal, clock, button and animation logic
+        run: |
+          git clone -q --depth 1 --branch v7.4.2 https://github.com/bblanchon/ArduinoJson /tmp/json
+          g++ -std=c++17 -Wall -I /tmp/json/src test/test.cpp -o /tmp/t && /tmp/t
+      - name: Build
+        run: |
+          pip install -q platformio
+          pio run
+          mkdir out
+          cp .pio/build/lamp/firmware.bin out/firmware.bin
+          cp .pio/build/lamp/firmware.factory.bin out/first-install.bin
+          python3 - <<'PY'
+          import hashlib, json
+          b = open("out/firmware.bin", "rb").read()
+          v = open("VERSION").read().strip()
+          assert v.encode() in b, "version number missing from firmware"
+          json.dump({"version": v, "size": len(b), "sha256": hashlib.sha256(b).hexdigest()}, open("out/manifest.json", "w"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: out
+      - name: Publish if the version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(cat VERSION)"
+          if gh release view "$V" >/dev/null 2>&1; then echo "$V is already published"; exit 0; fi
+          gh release create "$V" out/* --title "$V" --target "$GITHUB_SHA" --generate-notes

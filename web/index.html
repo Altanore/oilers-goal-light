@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071529">
+<title>Oilers Lamp</title>
+<style>
+:root{--bg:#071529;--card:#0e2240;--card2:#16305a;--line:#234476;--text:#f3f6fb;--dim:#a9bbd6;--orange:#ff5a1f;--bad:#ff7b72;--good:#5fd38d}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:18px 14px 60px;max-width:560px;margin:auto}
+h1{font-size:1.35rem;font-weight:800;letter-spacing:-.01em}
+h2{font-size:1.08rem;font-weight:700;margin-bottom:2px}
+p{color:var(--dim)} small{color:var(--dim);font-size:.86rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 4px 14px}
+.card{background:var(--card);border-radius:18px;padding:18px;margin-bottom:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0}
+.row+.row{border-top:1px solid var(--line)} .card>.row:first-child{padding-top:0} .card>.row:last-child{padding-bottom:0}
+.row>div:first-child{min-width:0}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;background:var(--card2);padding:11px 15px;min-height:46px;font-weight:600}
+button:active{transform:scale(.98)} button:disabled{opacity:.45}
+button.main{background:var(--orange);color:#1d0a00}
+button.wide{width:100%} button.quiet{background:none;color:var(--dim);text-decoration:underline;padding:8px 0;min-height:0}
+:focus-visible{outline:3px solid #8fc1ff;outline-offset:2px}
+.sw{appearance:none;width:58px;height:34px;border-radius:17px;background:#3a4f70;position:relative;flex:none;cursor:pointer;transition:background .15s}
+.sw:after{content:"";position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;top:4px;left:4px;transition:left .15s}
+.sw:checked{background:var(--orange)} .sw:checked:after{left:28px}
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.pick.two{grid-template-columns:repeat(2,1fr)} .pick.three{grid-template-columns:repeat(3,1fr)}
+.pick button{padding:10px 6px;font-size:.93rem} .pick button[aria-pressed=true]{background:var(--text);color:#0a1a33}
+.dot{display:block;width:26px;height:26px;border-radius:50%;margin:0 auto 5px;border:1px solid #ffffff40}
+input[type=range]{width:100%;accent-color:var(--orange);height:34px}
+input[type=time],input[type=password],input[type=text],select{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:46px;max-width:100%}
+input[type=password],input[type=text]{width:100%}
+.times{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px} .times label{flex:1;min-width:130px;color:var(--dim);font-size:.9rem} .times input{display:block;width:100%;margin-top:4px;color:var(--text)}
+.score{font-size:2.5rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;margin:4px 0}
+.live{color:var(--orange);font-weight:700}
+.err{background:#3b1720;border:1px solid #7a2c35} .err p{color:#ffd9d6;margin-top:3px} .err+.err{margin-top:-4px}
+details{margin-top:0} summary{cursor:pointer;font-weight:700;font-size:1.08rem;list-style:none;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none} summary:after{content:"";width:9px;height:9px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 4px}
+details[open] summary:after{transform:rotate(-135deg);margin-bottom:-4px} details[open] summary{margin-bottom:12px}
+#log{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--dim);max-height:260px;overflow:auto;overflow-wrap:anywhere}
+.lights{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;font-size:.93rem;color:var(--dim)} .lights b{color:var(--text);font-weight:600}
+.net{display:flex;justify-content:space-between;width:100%;text-align:left;margin-bottom:8px;overflow-wrap:anywhere}
+.pill{font-size:.85rem;padding:4px 11px;border-radius:20px;background:var(--card2);color:var(--dim);white-space:nowrap} .pill.on{color:var(--good)} .pill.off{color:var(--bad)}
+progress{width:100%;height:10px;accent-color:var(--orange)} [hidden]{display:none!important} .gap{margin-top:12px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:#0a1a33;padding:10px 18px;border-radius:12px;font-weight:600;width:max-content;max-width:90vw}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Oilers Lamp</h1><span id="pill" class="pill" role="status">Connecting</span></header>
+<div id="errors"></div>
+
+<main id="setup" hidden>
+ <section class="card">
+  <h2>Connect the lamp to your Wi-Fi</h2>
+  <p id="setupHint">Tap your home network.</p>
+  <div id="nets" class="gap"></div>
+  <form id="wifiForm" hidden class="gap">
+   <label for="ssid">Network name</label><input id="ssid" type="text" maxlength="32" autocapitalize="none" autocomplete="off" required>
+   <div class="gap"><label for="pass">Password</label><input id="pass" type="password" maxlength="64" autocapitalize="none" autocomplete="off"></div>
+   <label class="row"><span>Show password</span><input class="sw" type="checkbox" id="showPass"></label>
+   <button class="main wide">Connect</button>
+  </form>
+  <button id="other" class="quiet" type="button">My network isn't listed</button>
+  <p id="wifiMsg" role="status" class="gap"></p>
+ </section>
+</main>
+
+<main id="home" hidden>
+ <section class="card" id="gameCard" aria-live="polite"></section>
+
+ <section class="card">
+  <div class="row"><div><h2>Lamp</h2><small id="lampNote"></small></div><input class="sw" type="checkbox" id="lamp" aria-label="Lamp"></div>
+  <div class="row"><div><h2>Goal effects</h2><small>Red lights for goals, a party for wins</small></div><input class="sw" type="checkbox" data-k="goalFx" aria-label="Goal effects"></div>
+ </section>
+
+ <section class="card">
+  <h2>Light ring</h2>
+  <div class="pick" id="modes"></div>
+  <div class="pick" id="solids"></div>
+  <div class="pick two" id="anims"></div>
+  <div class="gap" id="brightRow"><label for="bright">Brightness</label><input type="range" id="bright" data-k="bright" min="5" max="100" step="5"></div>
+ </section>
+
+ <section class="card">
+  <h2>Try it out</h2>
+  <div class="pick three"><button data-do="goal">Goal</button><button data-do="win">Win</button><button data-do="shootout">Shootout</button></div>
+  <button class="wide gap" data-do="stop" id="stop" hidden>Stop</button>
+ </section>
+
+ <section class="card" id="nextCard"><h2>Upcoming games</h2><small>Switch off any game you can't watch live, so the lamp doesn't spoil it.</small><div id="next" class="gap"></div></section>
+
+ <section class="card"><details id="timer"><summary>Lamp timer</summary>
+  <div class="pick three" id="lampModes" style="margin-top:0"></div>
+  <div class="times" id="lampTimes"><label>On at<input type="time" data-t="lampOn"></label><label>Off at<input type="time" data-t="lampOff"></label></div>
+  <p class="gap"><small id="lampHelp"></small></p>
+ </details></section>
+
+ <section class="card"><details><summary>Goal and win settings</summary>
+  <label for="gb">Goal and win brightness</label><input type="range" id="gb" data-k="goalBright" min="10" max="100" step="5">
+  <label for="ws">Win party length: <b id="wsv"></b></label><input type="range" id="ws" data-k="winSecs" min="30" max="300" step="30">
+  <div class="row"><div>Shootout animation</div><input class="sw" type="checkbox" data-k="shootoutFx" aria-label="Shootout animation"></div>
+  <div class="row"><div>Quiet hours<br><small>No goal effects between these times</small></div><input class="sw" type="checkbox" data-k="quiet" aria-label="Quiet hours"></div>
+  <div class="times" id="quietTimes"><label>From<input type="time" data-t="quietFrom"></label><label>Until<input type="time" data-t="quietTo"></label></div>
+ </details></section>
+
+ <section class="card"><details id="sys"><summary>Wi-Fi, updates and help</summary>
+  <div class="row"><div>Version <b id="fw"></b><br><small id="upStatus"></small><progress id="upBar" max="100" hidden></progress></div><button id="upBtn">Check</button></div>
+  <div class="row"><div>Update by itself<br><small>Overnight, never during a game</small></div><input class="sw" type="checkbox" data-k="autoUpdate" aria-label="Update by itself"></div>
+  <div class="row"><div>Time on the lamp: <b id="clock"></b><br><small id="tzName"></small></div><button id="tzBtn">Match my phone</button></div>
+  <div class="row"><div>Wi-Fi: <b id="wifiName"></b><br><small id="wifiInfo"></small></div><button id="forget">Change</button></div>
+  <div class="row"><div>Green "all good" blink<br><small>On the small light by the USB ports</small></div><input class="sw" type="checkbox" data-k="okLight" aria-label="Green all good blink"></div>
+  <h2 class="gap">What the small light means</h2>
+  <div class="lights gap">
+   <b>Green blink</b><span>All good</span><b>Slow orange</b><span>Following a live game</span><b>Slow blue</b><span>Waiting for Wi-Fi setup</span><b>Fast purple</b><span>Updating, don't unplug</span><b>White</b><span>Starting up</span>
+   <b>1 red blink</b><span>No Wi-Fi</span><b>2 red blinks</b><span>No internet</span><b>3 red blinks</b><span>NHL scores not answering</span><b>4 red blinks</b><span>Needs an update to read the scores</span><b>5 red blinks</b><span>Clock not set</span><b>6 red blinks</b><span>An update failed</span></div>
+  <h2 class="gap">Buttons on the back</h2>
+  <div class="lights gap"><b>Lamp button</b><span>Lamp on or off</span><b>Light button, 1 press</b><span>Next mode, or stop a show</span><b>2 presses</b><span>Next colour or animation</span><b>3 presses</b><span>Demo goal</span><b>Hold 2 seconds</b><span>Goal effects on or off</span><b>Hold 10 seconds</b><span>Forget Wi-Fi and set up again</span></div>
+  <h2 class="gap">Recent activity</h2><div id="log" class="gap" tabindex="0"></div>
+  <h2 class="gap">Install an update from a file</h2><small>Only needed if updating by itself doesn't work.</small>
+  <input type="file" id="file" accept=".bin" class="gap" style="max-width:100%" aria-label="Update file"><button id="send" class="wide gap" disabled>Install file</button>
+  <button id="restart" class="wide gap">Restart the lamp</button>
+ </details></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const TEAMS={ANA:'Anaheim',BOS:'Boston',BUF:'Buffalo',CAR:'Carolina',CBJ:'Columbus',CGY:'Calgary',CHI:'Chicago',COL:'Colorado',DAL:'Dallas',DET:'Detroit',FLA:'Florida',LAK:'Los Angeles',MIN:'Minnesota',MTL:'Montreal',NJD:'New Jersey',NSH:'Nashville',NYI:'NY Islanders',NYR:'NY Rangers',OTT:'Ottawa',PHI:'Philadelphia',PIT:'Pittsburgh',SEA:'Seattle',SJS:'San Jose',STL:'St. Louis',TBL:'Tampa Bay',TOR:'Toronto',UTA:'Utah',VAN:'Vancouver',VGK:'Vegas',WPG:'Winnipeg',WSH:'Washington'};
+const team=a=>TEAMS[a]||a;
+let S=null,misses=0,busyUntil=0,setupShown=false;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3000)}
+async function call(path,body,ms=7000){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'X-Lamp':'1'},body,signal:c.signal});if(!r.ok)throw Error(await r.text());return await r.json()}finally{clearTimeout(t)}}
+async function set(o){busyUntil=Date.now()+600;try{S=await call('/api/set',JSON.stringify(o));render()}catch{toast("The lamp didn't answer. Try again.");refresh()}}
+async function act(a){try{S=await call('/api/do',a);render()}catch{toast("The lamp didn't answer. Try again.")}}
+const hm=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const nice=m=>{const h=m/60|0;return(h%12||12)+':'+String(m%60).padStart(2,'0')+(h<12?' am':' pm')};
+const when=t=>new Date(t*1000).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+
+// Works out the phone's clock rules, including places that no longer change their clocks
+function phoneZone(){
+ const y=new Date(),off=d=>-d.getTimezoneOffset(),f=o=>{const a=Math.abs(o);return(o>0?'-':'')+(a/60|0)+(a%60?':'+String(a%60).padStart(2,'0'):'')};
+ let ch=[],d=new Date(y.getFullYear(),y.getMonth(),y.getDate(),12),p=off(d);
+ for(let i=0;i<366;i++){d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,12);if(off(d)!=p){ch.push([d,p,off(d)]);p=off(d)}}
+ const name=Intl.DateTimeFormat().resolvedOptions().timeZone||'My phone';
+ if(ch.length<2)return{tz:'<LMT>'+f(p),tzName:name}; // no yearly change (or a final one-off change)
+ const up=ch.find(c=>c[2]>c[1]),dn=ch.find(c=>c[2]<c[1]);if(!up||!dn)return{tz:'<LMT>'+f(p),tzName:name};
+ const rule=(c,old)=>{const x=c[0],n=Math.ceil(x.getDate()/7),last=new Date(x.getFullYear(),x.getMonth()+1,0).getDate()-x.getDate()<7;
+  let h=2;for(let m=0;m<1440;m+=30){if(off(new Date(x.getFullYear(),x.getMonth(),x.getDate(),0,m))!=old){h=m/60;break}}
+  if(c==up)h=Math.max(h-(c[2]-c[1])/60,0);else h+=0;
+  return'M'+(x.getMonth()+1)+'.'+(last&&n>=4?5:n)+'.'+x.getDay()+'/'+Math.round(c==dn?h+(h==1&&/^America/.test(name)?1:0):h)};
+ return{tz:'<LST>'+f(dn[2])+'<LDT>'+f(up[2])+','+(/^America/.test(name)&&up[0].getMonth()==2&&dn[0].getMonth()==10?'M3.2.0,M11.1.0':rule(up,up[1])+','+rule(dn,dn[1])),tzName:name}}
+
+const pick=(el,names,cur,key)=>{el.innerHTML=names.map((n,i)=>`<button data-i="${i}" aria-pressed="${i==cur}">${n}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(b)set({[key]:+b.dataset.i})}};
+const dot=c=>`<span class="dot" style="background:${c}"></span>`;
+function gameCard(){
+ const g=S.game,n=S.next.find(x=>!x.skip&&!x.off),el=$('#gameCard');let h;
+ if(g.active){
+  const o=S.next.find(x=>x.id==g.active),name=o?team(o.opp):'opponent';
+  if(g.phase=='live'||g.phase=='over'){
+   const p=g.phase=='over'?'Final':g.so?'Shootout':(g.period>3?'Overtime':['','1st','2nd','3rd'][g.period]+' period')+(g.int?', intermission':'');
+   h=`<span class="live">${g.phase=='over'?'Game over':'Live'}</span><div class="score">${g.us} – ${g.them}</div><p>Oilers vs ${esc(name)} · ${p}</p>`;
+   if(g.age>90)h+=`<small>Last score update ${Math.round(g.age/60)} min ago</small>`;
+  }else h=`<span class="live">Starting soon</span><h2 class="gap">Oilers vs ${esc(name)}</h2><p>The lamp is watching for the first goal.</p>`;
+  if(!S.cfg.goalFx)h+='<p class="gap">Goal effects are off, so the lamp will stay calm.</p>';
+ }else if(n)h=`<small>Next game</small><h2>${n.home?'vs':'at'} ${esc(team(n.opp))}</h2><p>${when(n.start)}</p>`;
+ else h=g.schedule?'<h2>No games coming up</h2><p>The lamp keeps checking the schedule.</p>':'<h2>Getting the schedule</h2><p>This takes a few seconds.</p>';
+ if(el.dataset.h!=h){el.innerHTML=h;el.dataset.h=h}}
+function render(){
+ if(!S)return;const c=S.cfg,home=!S.setup||setupShown=='skip';
+ $('#home').hidden=S.setup;$('#setup').hidden=!S.setup&&!setupShown;if(S.setup&&!setupShown){setupShown=true;scan()}
+ if(setupShown)$('#home').hidden=true;
+ const p=$('#pill');p.textContent=S.setup?'Setup':S.errors.length?'Needs attention':'All good';p.className='pill '+(S.errors.length?'off':'on');
+ const eh=S.setup&&!S.wifi.ssid?'':S.errors.map(e=>`<section class="card err"><h2>${esc(e.title)}</h2><p>${esc(e.help)}</p><small>${e.code} red blink${e.code>1?'s':''} on the lamp's small light</small></section>`).join('');
+ const eb=$('#errors');if(eb.dataset.h!=eh){eb.innerHTML=eh;eb.dataset.h=eh}
+ gameCard();
+ $('#lamp').checked=S.lamp;$('#lampNote').textContent=['Controlled by you','On from '+nice(c.lampOn)+' to '+nice(c.lampOff),'Game days, '+nice(c.lampOn)+' to '+nice(c.lampOff)][c.lampMode];
+ $$('[data-k]').forEach(e=>{if(e==document.activeElement&&e.type=='range')return;e.type=='checkbox'?e.checked=c[e.dataset.k]:e.value=c[e.dataset.k]});
+ $$('[data-t]').forEach(e=>{if(e!=document.activeElement)e.value=hm(c[e.dataset.t])});
+ pick($('#modes'),['Colour','Animated','Warm','Off'],c.mode,'mode');
+ pick($('#solids'),[dot('#ff5a1f')+'Orange',dot('#1f5cff')+'Blue',dot('#fff')+'White',dot('linear-gradient(90deg,#ff5a1f 50%,#1f5cff 50%)')+'Both'],c.solid,'solid');
+ pick($('#anims'),['Spin','Breathe','Comet','Sparkle','Wave','Duel','Shuffle'],c.anim,'anim');
+ $('#solids').hidden=c.mode!=0;$('#anims').hidden=c.mode!=1;$('#brightRow').hidden=c.mode==3;
+ $('#stop').hidden=S.show<1||S.show>3;
+ pick($('#lampModes'),['Manual','Daily','Game days'],c.lampMode,'lampMode');
+ $('#lampTimes').hidden=!c.lampMode;$('#lampHelp').textContent=c.lampMode?'The lamp button still works any time. The timer takes over again at the next on or off time.':'The lamp only changes when you switch it here or with its button.';
+ $('#quietTimes').hidden=!c.quiet;$('#wsv').textContent=c.winSecs<60?c.winSecs+' seconds':(c.winSecs/60)+(c.winSecs==60?' minute':' minutes');
+ const nh=S.next.map(x=>`<label class="row"><span>${x.home?'vs':'at'} ${esc(team(x.opp))}<br><small>${x.off?'Postponed':when(x.start)}${x.skip?' · skipping':''}</small></span><input class="sw" type="checkbox" data-g="${x.id}" ${x.skip||x.off?'':'checked'} ${x.off?'disabled':''} aria-label="Follow ${x.home?'vs':'at'} ${esc(team(x.opp))}"></label>`).join('');
+ const nb=$('#next');if(nb.dataset.h!=nh){nb.innerHTML=nh;nb.dataset.h=nh}$('#nextCard').hidden=!S.next.length;
+ const u=S.update;$('#fw').textContent=S.fw;$('#upStatus').textContent=u.version&&!u.busy?`${u.status} (${u.version})`:u.status;$('#upBar').hidden=!u.busy;$('#upBar').value=u.progress;
+ $('#upBtn').textContent=u.version?'Install':'Check';$('#upBtn').disabled=u.busy;
+ $('#clock').textContent=S.minutes<0?'not set':nice(S.minutes);$('#tzName').textContent=c.tzName.replace(/_/g,' ');
+ $('#wifiName').textContent=S.wifi.ssid;$('#wifiInfo').textContent=S.wifi.online?`${S.wifi.rssi>-60?'Strong':S.wifi.rssi>-72?'Good':'Weak'} signal · http://${S.wifi.ip}`:'Not connected';
+}
+async function refresh(){if(document.hidden||Date.now()<busyUntil)return;try{S=await call('/api/state');misses=0;render();if($('#sys').open)loadLog()}catch{if(++misses>2){$('#pill').textContent='Lamp not answering';$('#pill').className='pill off'}}}
+async function loadLog(){try{const l=await call('/api/log');$('#log').innerHTML=l.map(x=>`<div>${x.at?new Date(x.at*1000).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'at start'}  ${esc(x.text)}</div>`).join('')}catch{}}
+
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id=='lamp')set({lamp:t.checked});
+ else if(t.dataset.k)set({[t.dataset.k]:t.type=='checkbox'?t.checked:+t.value});
+ else if(t.dataset.t&&t.value){const[a,b]=t.value.split(':');set({[t.dataset.t]:a*60+ +b})}
+ else if(t.dataset.g)set({skipId:+t.dataset.g,skip:!t.checked});
+ else if(t.id=='file')$('#send').disabled=!t.files.length;
+ else if(t.id=='showPass')$('#pass').type=t.checked?'text':'password'});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)act(b.dataset.do)});
+$('#sys').ontoggle=()=>$('#sys').open&&loadLog();
+$('#upBtn').onclick=()=>act(S.update.version?'install':'check');
+$('#tzBtn').onclick=()=>set(phoneZone()).then(()=>toast('Clock updated'));
+$('#restart').onclick=()=>{if(confirm('Restart the lamp?')){act('restart');toast('Restarting')}};
+$('#forget').onclick=()=>{if(confirm('Forget this Wi-Fi? The lamp restarts and makes its own network called "Oilers-Lamp-Setup". Join that with your phone to pick a new Wi-Fi.')){act('forget');toast('Look for "Oilers-Lamp-Setup" in your Wi-Fi list')}};
+$('#send').onclick=()=>{const f=$('#file').files[0];if(!f)return;const d=new FormData,x=new XMLHttpRequest,b=$('#send');d.append('f',f);b.disabled=true;
+ x.upload.onprogress=e=>b.textContent='Sending '+Math.round(e.loaded/e.total*100)+'%';
+ x.onload=()=>{b.textContent='Install file';b.disabled=false;toast(x.status==200?'Installed. The lamp is restarting.':x.responseText)};
+ x.onerror=()=>{b.textContent='Install file';b.disabled=false;toast('Sending failed. Try again.')};
+ x.open('POST','/api/upload');x.setRequestHeader('X-Lamp','1');x.send(d)};
+
+// ---- first-time setup ----
+async function scan(){try{const r=await call('/api/scan');if(r.busy)return setTimeout(scan,1200);
+ $('#nets').innerHTML=r.list.map(n=>`<button class="net" data-s="${esc(n.ssid)}"><span>${esc(n.ssid)}</span><small>${n.rssi>-60?'Strong':n.rssi>-72?'Good':'Weak'}</small></button>`).join('')||'<p>No networks found. Move the lamp closer to your router.</p>'}catch{setTimeout(scan,2000)}}
+function chooseNet(s){$('#wifiForm').hidden=false;$('#ssid').value=s;(s?$('#pass'):$('#ssid')).focus()}
+$('#nets').onclick=e=>{const b=e.target.closest('button');if(b)chooseNet(b.dataset.s)};
+$('#other').onclick=()=>chooseNet('');
+$('#wifiForm').onsubmit=async e=>{e.preventDefault();const m=$('#wifiMsg'),b=$('#wifiForm .main');b.disabled=true;m.textContent='Connecting. This can take half a minute.';
+ try{await call('/api/set',JSON.stringify(phoneZone()));await call('/api/wifi',JSON.stringify({ssid:$('#ssid').value,pass:$('#pass').value}))}catch{b.disabled=false;m.textContent="The lamp didn't answer. Check that your phone is still on the Oilers-Lamp-Setup network.";return}
+ const end=Date.now()+50000;(async function wait(){
+  try{const s=await call('/api/state',undefined,4000);
+   if(s.wifi.result==2){$('#nets').hidden=$('#wifiForm').hidden=$('#other').hidden=true;$('#setupHint').textContent='';m.innerHTML=`<b style="color:var(--good)">Connected!</b><br>Put your phone back on your own Wi-Fi, then open:<br><b style="color:var(--text)">http://oilers-lamp.local</b><br>or <b style="color:var(--text)">http://${esc(s.wifi.ip)}</b><br>Add it to your home screen so it's easy to find.`;return}
+   if(s.wifi.result==3){b.disabled=false;m.textContent="That didn't work. Check the password and try again. The lamp needs a 2.4 GHz network.";return}}catch{}
+  if(Date.now()<end)setTimeout(wait,1500);else{b.disabled=false;m.textContent='If the small light on the lamp now blinks green, it worked. Put your phone back on your own Wi-Fi and open http://oilers-lamp.local'}})()};
+refresh();setInterval(refresh,3000);document.onvisibilitychange=refresh;
+</script>
+</body>
+</html>

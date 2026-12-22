@@ -1,0 +1,116 @@
+// Runs on a computer: g++ -std=c++17 -I <ArduinoJson>/src test/test.cpp -o /tmp/t && /tmp/t
+#include <cstdio>
+#include <cstdlib>
+#include "../src/button.h"
+#include "../src/effects.h"
+#include "../src/game_tracker.h"
+#include "../src/nhl_parse.h"
+#include "../src/schedule.h"
+static int fails = 0, count = 0;
+#define CHECK(x) do { count++; if (!(x)) { fails++; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
+
+struct Feed {
+  GameTracker t; uint32_t ms = 1000;
+  uint8_t go(const char *st, int us, int them, bool so = false, uint32_t dt = 10000) {
+    ms += dt; Sample s; s.phase = phaseFromState(st); s.us = us; s.them = them; s.shootout = so;
+    return t.onSample(1, s, ms);
+  }
+};
+
+void tracker() {
+  { Feed f; CHECK(f.go("PRE", 0, 0) == 0); CHECK(f.go("LIVE", 0, 0) == 0); CHECK(f.go("LIVE", 1, 0) == EV_GOAL);
+    CHECK(f.go("LIVE", 1, 0) == 0); CHECK(f.go("LIVE", 1, 1) == 0); CHECK(f.go("CRIT", 3, 1) == EV_GOAL);
+    CHECK(f.go("OVER", 3, 1) == EV_WIN); CHECK(f.go("FINAL", 3, 1) == 0); CHECK(f.go("OFF", 3, 1) == 0); }
+  { Feed f; f.go("PRE", 0, 0); CHECK(f.go("LIVE", 1, 0) == EV_GOAL); }             // goal before first live answer
+  { Feed f; CHECK(f.go("LIVE", 4, 2) == 0); CHECK(f.go("LIVE", 5, 2) == EV_GOAL); } // switched on mid-game
+  { Feed f; CHECK(f.go("FINAL", 4, 2) == 0); CHECK(f.t.finished); }                 // switched on after the game
+  { Feed f; f.go("LIVE", 2, 2); CHECK(f.go("OVER", 3, 2) == (EV_GOAL | EV_WIN)); }  // overtime winner
+  { Feed f; f.go("LIVE", 2, 2); CHECK(f.go("OVER", 2, 3) == EV_LOSS); }
+  { Feed f; f.go("LIVE", 2, 1); CHECK(f.go("LIVE", 3, 1) == EV_GOAL);               // flickering feed: only one party
+    CHECK(f.go("LIVE", 2, 1) == 0); CHECK(f.go("LIVE", 3, 1) == 0); CHECK(f.go("LIVE", 2, 1) == 0); CHECK(f.go("LIVE", 3, 1) == 0); }
+  { Feed f; f.go("LIVE", 0, 0); f.go("LIVE", 1, 0); f.go("LIVE", 0, 0); f.go("LIVE", 0, 0); f.go("LIVE", 0, 0);
+    CHECK(f.go("LIVE", 1, 0) == EV_GOAL); }                                         // called back, then a real one
+  { Feed f; f.go("LIVE", 2, 2); CHECK(!f.t.inShootout(f.ms)); CHECK(f.go("LIVE", 2, 2, true) == 0); CHECK(f.t.inShootout(f.ms));
+    CHECK(!f.t.inShootout(f.ms + 200000)); f.go("LIVE", 2, 2, true);
+    CHECK(f.go("OVER", 2, 2, true) == 0); CHECK(f.t.inShootout(f.ms));              // result not posted yet
+    CHECK(f.go("OVER", 3, 2, true) == EV_WIN); CHECK(!f.t.inShootout(f.ms)); }      // no goal effect, just the win
+  { Feed f; f.go("LIVE", 2, 2, true); CHECK(f.go("FINAL", 2, 3, true) == EV_LOSS); }
+  { Feed f; f.go("LIVE", 1, 0); CHECK(f.go("LIVE", 3, 0, false, 600000) == 0); CHECK(f.go("LIVE", 4, 0) == EV_GOAL); } // outage
+  { Feed f; f.go("LIVE", 1, 0); CHECK(f.go("OFF", 3, 0, false, 3600000) == 0); CHECK(f.t.finished); }
+  { Feed f; f.go("LIVE", 1, 0); CHECK(f.go("WEIRD", 9, 0) == 0); CHECK(f.go(nullptr, 9, 0) == 0); CHECK(f.go("LIVE", 1, 0) == 0); }
+  { Feed f; f.go("LIVE", 1, 0); f.t.reset(0); CHECK(f.go("LIVE", 2, 0) == 0); }
+  Sample live; live.phase = Phase::Live;
+  CHECK(pollSeconds(live, -100, 0) == 10); live.intermission = true; CHECK(pollSeconds(live, -100, 0) == 30);
+  CHECK(pollSeconds(Sample(), 500, 0) == 60); CHECK(pollSeconds(live, 0, 9) == 60);
+}
+
+void clocks() {
+  CHECK(parseUtc("2026-12-27T23:00:00Z") == 1798412400); CHECK(parseUtc("1970-01-01T00:00:00Z") == 0);
+  CHECK(parseUtc("2028-02-29T12:00:00Z") == 1835438400); CHECK(parseUtc("junk") == 0); CHECK(parseUtc(nullptr) == 0);
+  CHECK(inWindow(600, 540, 660)); CHECK(!inWindow(660, 540, 660)); CHECK(inWindow(30, 1380, 60)); CHECK(!inWindow(720, 1380, 60)); CHECK(!inWindow(5, 5, 5));
+  CHECK(lampShouldBeOn(LAMP_DAILY, 1100, 1020, 1380, false, false)); CHECK(!lampShouldBeOn(LAMP_MANUAL, 1100, 1020, 1380, true, true));
+  CHECK(lampShouldBeOn(LAMP_GAMEDAYS, 1100, 1020, 1380, true, false)); CHECK(!lampShouldBeOn(LAMP_GAMEDAYS, 1100, 1020, 1380, false, true));
+  CHECK(lampShouldBeOn(LAMP_GAMEDAYS, 20, 1020, 60, false, true)); CHECK(!lampShouldBeOn(LAMP_GAMEDAYS, 20, 1020, 60, true, false));
+  CHECK(versionNewer("1.0.10", "1.0.9")); CHECK(!versionNewer("1.0.0", "1.0.0")); CHECK(versionNewer("2.0.0", "1.9.9")); CHECK(!versionNewer("x", "1.0.0")); CHECK(!versionNewer("0.9.9", "1.0.0"));
+}
+
+struct Press { Button b; uint32_t t = 0; int seen[6] = {0};
+  void run(bool d, uint32_t ms) { for (uint32_t e = t + ms; t < e; t += 10) seen[b.update(d, t)]++; } };
+void buttons() {
+  { Press p; p.run(0, 100); p.run(1, 80); p.run(0, 600); CHECK(p.seen[Button::Click1] == 1); }
+  { Press p; p.run(1, 80); p.run(0, 120); p.run(1, 80); p.run(0, 600); CHECK(p.seen[Button::Click2] == 1 && !p.seen[Button::Click1]); }
+  { Press p; for (int i = 0; i < 3; i++) { p.run(1, 80); p.run(0, 120); } p.run(0, 600); CHECK(p.seen[Button::Click3] == 1 && !p.seen[Button::Click1]); }
+  { Press p; p.run(1, 10); p.run(0, 600); CHECK(!p.seen[Button::Click1]); }                       // contact bounce
+  { Press p; p.run(1, 2500); p.run(0, 600); CHECK(p.seen[Button::HoldRelease] == 1 && !p.seen[Button::Click1]); }
+  { Press p; p.run(1, 6000); p.run(0, 600); CHECK(!p.seen[Button::HoldRelease] && !p.seen[Button::LongHold]); }
+  { Press p; p.run(1, 12000); p.run(0, 600); CHECK(p.seen[Button::LongHold] == 1 && !p.seen[Button::HoldRelease] && !p.seen[Button::Click1]); }
+}
+
+void effects() {
+  const int N = 20; Rgb o[N]; uint8_t px[N * 3];
+  auto ok = [&] { for (auto &c : o) if (!(c.r >= -0.001 && c.g >= -0.001 && c.b >= -0.001 && c.r < 2.1 && c.g < 2.1 && c.b < 2.1)) return false; return true; };
+  bool good = true;
+  for (uint32_t t = 0; t < 200000; t += 37) {
+    for (int a = 0; a < ANIM_COUNT; a++) { renderAnim(a, t, o, N); good &= ok(); }
+    renderWin(t, 12345, o, N); good &= ok(); renderShootout(t, o, N); good &= ok(); renderSetup(t, o, N); good &= ok();
+  }
+  renderAnim(3, 4000000000u, o, N); good &= ok();
+  CHECK(good);
+  for (uint32_t t = 0; t < GOAL_MS; t += 5) { renderGoal(t, o, N); good &= ok(); } CHECK(good);
+  // Seizure safety: count whole-ring flashes in every 1 s window, all effects
+  auto worst = [&](auto draw, uint32_t len) {
+    int w = 0; static uint32_t ups[200000]; int k = 0; bool hi = false;
+    for (uint32_t t = 0; t < len; t += 5) { draw(t); float s = 0; for (auto &c : o) s += c.r * .3f + c.g * .6f + c.b * .1f + c.r * .2f; s /= N;
+      if (!hi && s > 0.18f) { hi = true; ups[k++] = t; } else if (hi && s < 0.06f) hi = false; }
+    for (int i = 0; i < k; i++) { int j = i; while (j < k && ups[j] < ups[i] + 1000) j++; if (j - i > w) w = j - i; } return w; };
+  int g = worst([&](uint32_t t) { renderGoal(t, o, N); }, GOAL_MS);
+  int wn = worst([&](uint32_t t) { renderWin(t, 99, o, N); }, 200000), so = worst([&](uint32_t t) { renderShootout(t, o, N); }, 60000);
+  printf("max whole-ring flashes per second: goal %d, win %d, shootout %d\n", g, wn, so); CHECK(g <= 3 && wn <= 3 && so <= 3);
+  renderGoal(GOAL_MS - 1, o, N); CHECK(o[0].r < 0.01f);
+  for (auto &c : o) c = {1, 1, 1};
+  CHECK(packGrb(o, N, 1.0f, 900, px) <= 900.1f); int sum = 0; for (auto v : px) sum += v; CHECK(sum / 255.0 * 20 + N <= 905);
+  for (auto &c : o) { c = {1, 0, 0}; }
+  packGrb(o, N, 1.0f, 900, px); CHECK(px[0] == 0 && px[1] == 255 && px[2] == 0);  // GRB order
+}
+void parsing() {
+  Game g[10];
+  const char *sch = R"({"previousSeason":1,"clubTimezone":"America/Edmonton","games":[
+   {"id":2026020583,"gameDate":"2026-12-20","venue":{"default":"Rogers Place"},"startTimeUTC":"2026-12-21T00:00:00Z","gameState":"OFF","gameScheduleState":"OK","tvBroadcasts":[{"id":1}],"awayTeam":{"id":24,"abbrev":"ANA","score":2},"homeTeam":{"abbrev":"EDM","score":3}},
+   {"id":2026020613,"startTimeUTC":"2026-12-27T23:00:00Z","gameState":"FUT","gameScheduleState":"OK","awayTeam":{"abbrev":"EDM"},"homeTeam":{"abbrev":"CBJ"}},
+   {"id":2026020622,"startTimeUTC":"2026-12-29T00:00:00Z","gameState":"FUT","gameScheduleState":"PPD","awayTeam":{"abbrev":"EDM"},"homeTeam":{"abbrev":"WSH"}}]})";
+  CHECK(parseSchedule(sch, strlen(sch), "EDM", g, 10) == 3);
+  CHECK(g[0].id == 2026020583 && g[0].home && g[0].done && !strcmp(g[0].opp, "ANA"));
+  CHECK(!g[1].home && !g[1].done && !g[1].off && !strcmp(g[1].opp, "CBJ") && g[1].start == 1798412400); CHECK(g[2].off);
+  CHECK(parseSchedule("{}", 2, "EDM", g, 10) == -1); CHECK(parseSchedule("<html>", 6, "EDM", g, 10) == -1);
+  CHECK(parseSchedule("{\"games\":[]}", 12, "EDM", g, 10) == 0); CHECK(parseSchedule("{\"games\":[{\"x\":1}]}", 19, "EDM", g, 10) == -1);
+  CHECK(parseSchedule(sch, strlen(sch) / 2, "EDM", g, 10) == -1);  // cut-off download
+  auto box = [](const char *st, const char *type, const char *scores) {
+    static char b[600]; snprintf(b, sizeof b, R"({"id":1,"gameState":"%s","periodDescriptor":{"number":5,"periodType":"%s"},"awayTeam":{"abbrev":"ANA"%s},"homeTeam":{"abbrev":"EDM"%s},"clock":{"timeRemaining":"00:00","inIntermission":true},"playerByGameStats":{"awayTeam":{"forwards":[{"x":[1,2]}]}}})", st, type, scores, scores); return b; };
+  Sample s; const char *b = box("LIVE", "SO", ",\"score\":2");
+  CHECK(parseBoxscore(b, strlen(b), "EDM", s) && s.phase == Phase::Live && s.shootout && s.us == 2 && s.them == 2 && s.period == 5 && s.intermission);
+  b = box("PRE", "REG", ""); CHECK(parseBoxscore(b, strlen(b), "EDM", s) && s.phase == Phase::Pre);
+  b = box("LIVE", "REG", ""); CHECK(!parseBoxscore(b, strlen(b), "EDM", s));     // score went missing = format changed
+  b = box("NEW", "REG", ",\"score\":2"); CHECK(!parseBoxscore(b, strlen(b), "EDM", s));
+  b = box("LIVE", "REG", ",\"score\":2"); CHECK(!parseBoxscore(b, strlen(b), "TOR", s));
+}
+int main() { parsing(); tracker(); clocks(); buttons(); effects(); printf("%d checks, %d failed\n", count, fails); return fails != 0; }
