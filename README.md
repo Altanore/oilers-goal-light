@@ -9,8 +9,8 @@ gets scores from the NHL's public website. This is a fan project, not connected 
 2. On your phone, join the Wi-Fi network **Oilers-Lamp-Setup** and stay on it even if it says "no internet". If the setup page doesn't open by itself, turn off mobile data and open `http://192.168.4.1`.
 3. Pick your home Wi-Fi (2.4 GHz) and type its password.
 4. The page shows the lamp's address, like `http://192.168.1.50`. Put your phone back on your own Wi-Fi, open that
-   address, and use your browser's "Add to Home screen". `http://oilers-lamp.local` also works on iPhones and most
-   computers, but not on many Android phones.
+   address, and use your browser's "Add to Home screen". Easier names may work too, depending on your phone and router:
+   `http://oilers-lamp.lan`, `http://oilers-lamp.local` or `http://oilers-lamp.home`.
 
 If the address ever stops working, your router gave the lamp a new one. Look for `oilers-lamp` in the router's device
 list, or open `http://oilers-lamp.local` on a computer. Reserving the address in the router prevents this.
