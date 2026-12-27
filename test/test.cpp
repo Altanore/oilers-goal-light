@@ -5,6 +5,7 @@
 #include "../src/effects.h"
 #include "../src/game_tracker.h"
 #include "../src/nhl_parse.h"
+#include "../src/ring.h"
 #include "../src/schedule.h"
 static int fails = 0, count = 0;
 #define CHECK(x) do { count++; if (!(x)) { fails++; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -113,4 +114,27 @@ void parsing() {
   b = box("NEW", "REG", ",\"score\":2"); CHECK(!parseBoxscore(b, strlen(b), "EDM", s));
   b = box("LIVE", "REG", ",\"score\":2"); CHECK(!parseBoxscore(b, strlen(b), "TOR", s));
 }
-int main() { parsing(); tracker(); clocks(); buttons(); effects(); printf("%d checks, %d failed\n", count, fails); return fails != 0; }
+void ring() {
+  { Ring r; Look own, game; int seen[4] = {0}; for (int i = 0; i < 4; i++) { r.next(own, game, false); seen[r.shown(own, game).mode]++; }
+    for (int s : seen) CHECK(s == 1); }                                              // no timer: works as before
+  { Ring r; Look own{MODE_SOLID, 1, 0}, game{MODE_ANIM, 0, 4}; r.timerEdge(false, true); CHECK(r.shown(own, game).mode == MODE_OFF);
+    r.timerEdge(true, true); Look k = r.shown(own, game); CHECK(k.mode == MODE_ANIM && k.anim == 4);       // game day look
+    r.timerEdge(false, true); CHECK(own.mode == MODE_SOLID && own.solid == 1);                             // everyday look untouched
+    r.timerEdge(true, false); k = r.shown(own, game); CHECK(k.mode == MODE_SOLID && k.solid == 1); }       // daily uses it
+  { Ring r; Look own{MODE_ANIM, 0, 2}, game; r.timerEdge(false, false); r.next(own, game, true);           // press while off = back on
+    CHECK(r.shown(own, game).mode == MODE_ANIM && own.anim == 2);
+    int seen[4] = {0}; for (int i = 0; i < 8; i++) { r.next(own, game, true); seen[r.shown(own, game).mode]++; } for (int s : seen) CHECK(s == 2); }
+  { Ring r; Look own{MODE_WARM, 0, 0}, game; r.pick(own, game, true, MODE_OFF, -1, -1); CHECK(!r.lit && own.mode == MODE_WARM); // off tonight, not forever
+    r.timerEdge(true, false); CHECK(r.shown(own, game).mode == MODE_WARM); }
+  { Ring r; Look own, game{MODE_SOLID, 3, 0}; r.timerEdge(true, true); r.variant(own, game); CHECK(!r.gameLook && own.mode == MODE_SOLID && own.solid == 0 && game.solid == 3); }
+  { Ring r; Look own{MODE_OFF, 0, 0}; r.timerModeChanged(own, false, true); CHECK(own.mode == MODE_ANIM);
+    r.timerEdge(false, false); r.timerModeChanged(own, true, false); CHECK(own.mode == MODE_OFF && r.lit); }
+}
+void delays() {
+  RevealQueue q; Reveal r, o; r.at = 1000; r.ev = EV_GOAL; q.push(r); r.at = 11000; r.ev = EV_WIN; q.push(r);
+  CHECK(!q.pop(20000, 25000, o)); CHECK(q.pop(26000, 25000, o) && o.ev == EV_GOAL); CHECK(!q.pop(26000, 25000, o)); CHECK(q.pop(36000, 25000, o) && o.ev == EV_WIN && q.empty());
+  r.at = 5; q.push(r); CHECK(q.pop(5, 0, o));                                          // no delay = at once
+  r.at = 0xFFFFFF00u; q.push(r); CHECK(!q.pop(100, 1000, o)); CHECK(q.pop(1000, 1000, o)); // clock counter wraps after 49 days
+  int goals = 0; for (int i = 0; i < 40; i++) { r.at = 0; r.ev = i == 0 ? EV_GOAL : 0; q.push(r); } while (q.pop(9, 0, o)) goals += o.ev & EV_GOAL; CHECK(goals == 1);
+}
+int main() { ring(); delays(); parsing(); tracker(); clocks(); buttons(); effects(); printf("%d checks, %d failed\n", count, fails); return fails != 0; }

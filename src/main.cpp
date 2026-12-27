@@ -81,52 +81,89 @@ void stopShow() {
 static void loadSettings() {
   prefs.begin("lamp");
   Settings &s = app.cfg;
-  Settings loaded;
-  // Stored with a size check: if a future version changes the layout, defaults are used instead of garbage.
-  if (prefs.getBytesLength("cfg1") == sizeof(Settings) && prefs.getBytes("cfg1", &loaded, sizeof loaded) == sizeof loaded) s = loaded;
+  // Shorter data (from an older version) fills the first part and the rest keeps its defaults.
+  // Longer data (from a newer version) is simply cut off.
+  static uint8_t raw[1024];
+  const size_t len = prefs.getBytesLength("cfg1");
+  if (len >= offsetof(Settings, goalDelay) && len <= sizeof raw && prefs.getBytes("cfg1", raw, sizeof raw) == len) memcpy(&s, raw, min(len, sizeof s));
   s.tz[sizeof s.tz - 1] = s.tzName[sizeof s.tzName - 1] = 0;
-  if (s.mode >= MODE_COUNT) s.mode = MODE_ANIM;
+  for (Look *l : {&s.look, &s.gameLook})
+    if (l->mode >= MODE_COUNT || l->solid >= SOLID_COUNT || l->anim >= ANIM_COUNT) *l = Look();
+  if (s.goalDelay > 60) s.goalDelay = 0;
+  if (s.stripMode > LAMP_GAMEDAYS) s.stripMode = LAMP_MANUAL;
+  const uint8_t ring = prefs.getUChar("ring", 1);
+  if (s.stripMode != LAMP_MANUAL) { app.ring.lit = ring & 1; app.ring.gameLook = ring & 2; app.ring.cycledOff = ring & 4; }
   app.lampOn = prefs.getBool("lamp", false);
 }
 
 static void persist() {
   Settings copy;
+  uint8_t ring;
   bool lamp, saveLamp;
   {
     Lock l;
     if (!app.cfgDirty || millis() - app.cfgDirtyAt < 3000) return;  // wait for the fiddling to stop, saves flash wear
     app.cfgDirty = false;
     copy = app.cfg;
+    ring = app.ring.lit | app.ring.gameLook << 1 | app.ring.cycledOff << 2;
     lamp = app.lampOn;
     saveLamp = app.lampDirty;
     app.lampDirty = false;
   }
   prefs.putBytes("cfg1", &copy, sizeof copy);
+  prefs.putUChar("ring", ring);
   if (saveLamp) prefs.putBool("lamp", lamp);
 }
 
-// The timer only acts when its own answer changes, so the button always wins until the next on/off time.
-static void lampTimer() {
-  static int8_t before = -1;
-  static uint32_t key = 0;
-  bool want;
-  uint32_t k;
-  {
-    Lock l;
-    const Settings &s = app.cfg;
-    if (s.lampMode == LAMP_MANUAL) { before = -1; key = 0; return; }
-    if (!clockOk() || (s.lampMode == LAMP_GAMEDAYS && !app.schedLoaded)) return;
-    k = s.lampMode | (uint32_t)s.lampOn << 4 | (uint32_t)s.lampOff << 16;
-    want = lampShouldBeOn(s.lampMode, minutesNow(), s.lampOn, s.lampOff, app.gameToday, app.gameYesterday);
-  }
-  if (before < 0 && key == 0 && prefs.getUInt("tkey", 0) == k) before = prefs.getBool("twant", false);  // same as before the power cut
-  if (before != (int8_t)want || key != k) {
-    const bool act = before != (int8_t)want || (key != 0 && key != k);
+// A timer only acts when its own answer changes, so the buttons always win until the next on/off time.
+// The last answer is saved, so a power cut doesn't undo what someone chose by hand.
+struct Timer {
+  const char *wantKey, *setKey;
+  bool loaded = false;
+  int8_t before = -1;
+  uint32_t key = 0;
+
+  // Returns true when something should be switched; "want" says which way.
+  bool step(uint8_t mode, uint16_t on, uint16_t off, bool today, bool yesterday, bool &want) {
+    if (mode == LAMP_MANUAL) {
+      if (key || !loaded) prefs.putUInt(setKey, 0);
+      loaded = true;
+      before = -1;
+      key = 0;
+      return false;
+    }
+    const uint32_t k = mode | (uint32_t)on << 4 | (uint32_t)off << 16;
+    if (!loaded) {
+      loaded = true;
+      if (prefs.getUInt(setKey, 0) == k) { key = k; before = prefs.getBool(wantKey, false); }
+    }
+    want = lampShouldBeOn(mode, minutesNow(), on, off, today, yesterday);
+    if (before == (int8_t)want && key == k) return false;
     before = want;
     key = k;
-    prefs.putBool("twant", want);
-    prefs.putUInt("tkey", k);
-    if (act) { setLamp(want); logf("Lamp timer: %s", want ? "on" : "off"); }
+    prefs.putBool(wantKey, want);
+    prefs.putUInt(setKey, k);
+    return true;
+  }
+};
+
+static void timers() {
+  static Timer lamp{"twant", "tkey"}, ring{"rwant", "rkey"};
+  Settings s;
+  bool today, yesterday, ready;
+  { Lock l; s = app.cfg; today = app.gameToday; yesterday = app.gameYesterday; ready = app.schedLoaded; }
+  const bool clock = clockOk();
+  auto usable = [&](uint8_t mode) { return mode == LAMP_MANUAL || (clock && (mode != LAMP_GAMEDAYS || ready)); };
+  bool want = false;
+  if (usable(s.lampMode) && lamp.step(s.lampMode, s.lampOn, s.lampOff, today, yesterday, want)) {
+    setLamp(want);
+    logf("Lamp timer: %s", want ? "on" : "off");
+  }
+  if (usable(s.stripMode) && ring.step(s.stripMode, s.stripOn, s.stripOff, today, yesterday, want)) {
+    Lock l;
+    app.ring.timerEdge(want, s.stripMode == LAMP_GAMEDAYS);
+    saveSoon();
+    logf("Light ring timer: %s", want ? "on" : "off");
   }
 }
 
@@ -168,11 +205,12 @@ void setup() {
 
 void loop() {
   webLoop();
+  revealScores();
   static uint32_t tick = 0;
   if (millis() - tick > 500) {
     tick = millis();
     persist();
-    lampTimer();
+    timers();
     confirmUpdate();
     bool restart;
     { Lock l; restart = app.restart; if (restart) app.cfgDirtyAt = millis() - 5000; }

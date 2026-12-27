@@ -150,30 +150,46 @@ static bool quietNow() {
   return app.cfg.quiet && inWindow(minutesNow(), app.cfg.quietFrom, app.cfg.quietTo);
 }
 
+static RevealQueue pending;  // guarded by Lock
+
 static void applySample(uint32_t id, const Sample &s) {
-  const uint8_t ev = tracker.onSample(id, s, millis());
-  const bool so = tracker.inShootout(millis());
+  Reveal r;
+  r.s = s;
+  r.ev = tracker.onSample(id, s, millis());
+  r.shootout = tracker.inShootout(millis());
   Lock l;
-  app.score = s;
-  app.lastScoreAt = time(nullptr);
-  const bool show = app.cfg.goalFx && !quietNow();
-  if (so != app.shootout) {
-    if (so) logf("Shootout!");
+  r.at = millis();
+  pending.push(r);
+}
+
+// Called all the time from the main loop, so a slow download can't make a goal late.
+void revealScores() {
+  Lock l;
+  if (app.shootout && time(nullptr) - app.lastScoreAt > 180 && pending.empty()) app.shootout = false;  // lost contact
+  Reveal r;
+  while (pending.pop(millis(), app.cfg.goalDelay * 1000UL, r)) {
+    static bool so = false;
+    const Sample &s = r.s;
+    app.score = s;
+    app.lastScoreAt = time(nullptr);
+    const bool show = app.cfg.goalFx && !quietNow();
+    if (r.shootout && !so) logf("Shootout!");
+    so = r.shootout;
     if (!so) app.shootoutHidden = false;
-  }
-  app.shootout = so && show && app.cfg.shootoutFx;
-  if (ev & EV_GOAL) {
-    logf("GOAL! Oilers %d, opponent %d", s.us, s.them);
-    if (show) startShow(Show::Goal);
-  }
-  if (ev & EV_WIN) {
-    logf("Oilers win %d-%d!", s.us, s.them);
-    if (show) {
-      if (app.show == Show::Goal) app.winPending = true;  // overtime winner: goal first, then the party
-      else startShow(Show::Win);
+    app.shootout = so && show && app.cfg.shootoutFx;
+    if (r.ev & EV_GOAL) {
+      logf("GOAL! Oilers %d, opponent %d", s.us, s.them);
+      if (show) startShow(Show::Goal);
     }
+    if (r.ev & EV_WIN) {
+      logf("Oilers win %d-%d!", s.us, s.them);
+      if (show) {
+        if (app.show == Show::Goal) app.winPending = true;  // overtime winner: goal first, then the party
+        else startShow(Show::Win);
+      }
+    }
+    if (r.ev & EV_LOSS) logf("Final: Oilers lost %d-%d", s.us, s.them);
   }
-  if (ev & EV_LOSS) logf("Final: Oilers lost %d-%d", s.us, s.them);
 }
 
 static bool pollScore(uint32_t id) {
@@ -233,9 +249,12 @@ static void hockey() {
     logf("Following the game against %s", g.opp);
   }
   if (!active && lastActive) {
+    Lock l;
+    if (tracker.finished && !pending.empty()) return;  // the stream hasn't caught up with the ending yet
+    pending.clear();
+    if (tracker.finished) for (int i = 0; i < app.gameCount; i++) if (app.games[i].id == lastActive) app.games[i].done = true;
     logf("Stopped following the game");
     tracker.reset(0);
-    Lock l;
     app.shootout = app.shootoutHidden = false;
   }
   lastActive = active ? g.id : 0;
@@ -243,7 +262,6 @@ static void hockey() {
     Lock l;
     if (active && app.activeGame != g.id) app.score = Sample();
     app.activeGame = active ? g.id : 0;
-    if (app.shootout && !tracker.inShootout(ms)) app.shootout = false;  // lost contact
   }
   if (!active || (int32_t)(ms - nextPoll) < 0) return;
 

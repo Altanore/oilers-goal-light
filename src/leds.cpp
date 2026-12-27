@@ -124,10 +124,14 @@ static void stripFrame(uint32_t now) {
       wasShow = true;
     } else {
       if (wasShow) { baseSince = now; wasShow = false; }
+      const Look k0 = app.ring.shown(s.look, s.gameLook);
+      static uint8_t lastMode = MODE_OFF;
+      if (lastMode == MODE_OFF && k0.mode != MODE_OFF) baseSince = now;  // fade in when switched on
+      lastMode = k0.mode;
       if (app.firstSetup && app.net == NetState::Setup) renderSetup(now, base, LED_COUNT);
-      else if (s.mode == MODE_SOLID) renderSolid(s.solid, base, LED_COUNT);
-      else if (s.mode == MODE_ANIM) renderAnim(s.anim, now, base, LED_COUNT);
-      else for (auto &c : base) c = s.mode == MODE_WARM ? C_WARM : Rgb();
+      else if (k0.mode == MODE_SOLID) renderSolid(k0.solid, base, LED_COUNT);
+      else if (k0.mode == MODE_ANIM) renderAnim(k0.anim, now, base, LED_COUNT);
+      else for (auto &c : base) c = k0.mode == MODE_WARM ? C_WARM : Rgb();
       const float k = clamp01((now - baseSince) / 1200.0f);  // ease back in after a show
       for (int i = 0; i < LED_COUNT; i++) px[i] = mul(base[i], k);
       brightness = s.bright / 100.0f;
@@ -148,12 +152,11 @@ static void buttons(uint32_t now) {
   switch (e) {
     case Button::Click1:
       if (app.show != Show::None || (app.shootout && !app.shootoutHidden)) { stopShow(); break; }
-      s.mode = (s.mode + 1) % MODE_COUNT;
+      app.ring.next(s.look, s.gameLook, s.stripMode != LAMP_MANUAL);
       saveSoon();
       break;
     case Button::Click2:
-      if (s.mode == MODE_SOLID) s.solid = (s.solid + 1) % SOLID_COUNT;
-      else if (s.mode == MODE_ANIM) s.anim = (s.anim + 1) % ANIM_COUNT;
+      app.ring.variant(s.look, s.gameLook);
       saveSoon();
       break;
     case Button::Click3:

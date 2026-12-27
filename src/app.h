@@ -7,6 +7,7 @@
 #include "effects.h"
 #include "game_tracker.h"
 #include "nhl_parse.h"
+#include "ring.h"
 #include "schedule.h"
 
 // ---------------- settings (saved in flash) ----------------
@@ -14,7 +15,7 @@ static constexpr int MAX_SKIP = 8;
 struct Settings {
   bool goalFx = true;          // celebrate goals and wins
   bool shootoutFx = true;
-  uint8_t mode = MODE_ANIM, solid = 0, anim = 0;
+  Look look;                   // everyday look of the ring
   uint8_t bright = 50;         // % for everyday looks
   uint8_t goalBright = 90;     // % for goal/win shows
   uint16_t winSecs = 120;
@@ -27,7 +28,13 @@ struct Settings {
   char tz[48] = DEFAULT_TZ;
   char tzName[40] = DEFAULT_TZ_NAME;
   uint32_t skip[MAX_SKIP] = {0};
+  // Only ever ADD new settings here at the end, so saved settings survive updates.
+  uint8_t goalDelay = 0;       // seconds, for delayed internet streams
+  uint8_t stripMode = LAMP_MANUAL;
+  uint16_t stripOn = 17 * 60, stripOff = 23 * 60;
+  Look gameLook;               // ring on game days, when stripMode is LAMP_GAMEDAYS
 };
+static_assert(sizeof(Look) == 3 && offsetof(Settings, goalDelay) == 144, "saved settings layout changed");
 
 // ---------------- error codes = number of red blinks ----------------
 enum Err : uint8_t { ERR_WIFI = 1, ERR_INTERNET, ERR_NHL_DOWN, ERR_NHL_FORMAT, ERR_CLOCK, ERR_UPDATE, ERR_COUNT };
@@ -44,6 +51,7 @@ struct App {
 
   bool lampOn = false;
   bool lampDirty = false;
+  Ring ring;
 
   // shows
   Show show = Show::None;
@@ -107,5 +115,6 @@ extern uint32_t logCount;
 void ledsBegin();
 void ledsTask(void *);
 void netTask(void *);
+void revealScores();                  // applies score news once the stream delay has passed
 void webBegin();
 void webLoop();

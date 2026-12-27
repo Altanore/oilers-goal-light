@@ -2,11 +2,11 @@
 import http.server, json, sys, time
 mode = sys.argv[1] if len(sys.argv) > 1 else "normal"
 n = int(time.time())
-S = dict(fw="1.0.0", now=n, minutes=1065, uptime=500, setup=mode == "setup", lamp=True, show=0,
+S = dict(fw="1.0.0", now=n, minutes=1065, uptime=500, setup=mode == "setup", lamp=True, show=0, gameLookOn=True,
   wifi=dict(ssid="" if mode == "setup" else "HomeWiFi", ip="192.168.1.50", rssi=-55, online=mode != "setup", result=0),
   game=dict(active=0, schedule=True),
   next=[dict(id=1, opp="CBJ", home=False, start=n + 9000, off=False, skip=False), dict(id=2, opp="WSH", home=False, start=n + 100000, off=False, skip=True), dict(id=3, opp="BOS", home=True, start=n + 300000, off=True, skip=False)],
-  cfg=dict(goalFx=True, shootoutFx=True, mode=1, solid=0, anim=0, bright=50, goalBright=90, winSecs=120, lampMode=2, lampOn=1020, lampOff=1380, quiet=False, quietFrom=1380, quietTo=420, autoUpdate=True, okLight=True, tz="x", tzName="America/Edmonton"),
+  cfg=dict(goalFx=True, shootoutFx=True, mode=1, solid=0, anim=0, bright=50, goalBright=90, winSecs=120, lampMode=2, lampOn=1020, lampOff=1380, quiet=False, quietFrom=1380, quietTo=420, autoUpdate=True, okLight=True, goalDelay=20, stripMode=2, stripOn=1020, stripOff=1380, gdMode=1, gdSolid=0, gdAnim=5, tz="x", tzName="America/Edmonton"),
   errors=[], update=dict(version="", status="Up to date", busy=False, progress=0))
 if mode == "live": S["game"] = dict(active=1, schedule=True, phase="live", us=3, them=2, period=2, so=False, age=5); S["game"]["int"] = False
 if mode == "error": S["errors"] = [dict(code=3, title="NHL scores aren't answering", help="This is usually a short outage at the NHL's end. The lamp keeps trying and recovers by itself.", since=n)]

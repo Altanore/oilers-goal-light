@@ -102,3 +102,31 @@ inline uint32_t pollSeconds(const Sample &s, long secsToStart, int failures) {
     default: return secsToStart > 60 ? 60 : 20;
   }
 }
+
+// Holds each answer back for the chosen stream delay, so nothing (lights, score on the page)
+// gets ahead of the picture. Strictly in order.
+struct Reveal { uint32_t at = 0; Sample s; uint8_t ev = 0; bool shootout = false; };
+class RevealQueue {
+ public:
+  void push(const Reveal &r) {
+    if (n_ == SIZE) {  // can't really happen; never lose a goal if it does
+      q_[(head_ + 1) % SIZE].ev |= q_[head_].ev;
+      drop();
+    }
+    q_[(head_ + n_++) % SIZE] = r;
+  }
+  bool pop(uint32_t now, uint32_t delayMs, Reveal &out) {
+    if (!n_ || now - q_[head_].at < delayMs) return false;
+    out = q_[head_];
+    drop();
+    return true;
+  }
+  bool empty() const { return n_ == 0; }
+  void clear() { n_ = 0; }
+
+ private:
+  static constexpr int SIZE = 32;
+  void drop() { head_ = (head_ + 1) % SIZE; n_--; }
+  Reveal q_[SIZE];
+  int head_ = 0, n_ = 0;
+};

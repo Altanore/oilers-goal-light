@@ -80,7 +80,12 @@ static void sendState() {
 
     JsonObject c = d["cfg"].to<JsonObject>();
     c["goalFx"] = s.goalFx; c["shootoutFx"] = s.shootoutFx;
-    c["mode"] = s.mode; c["solid"] = s.solid; c["anim"] = s.anim;
+    const Look k = app.ring.shown(s.look, s.gameLook);
+    c["mode"] = k.mode; c["solid"] = k.solid; c["anim"] = k.anim;
+    d["gameLookOn"] = app.ring.lit && app.ring.gameLook;
+    c["stripMode"] = s.stripMode; c["stripOn"] = s.stripOn; c["stripOff"] = s.stripOff;
+    c["gdMode"] = s.gameLook.mode; c["gdSolid"] = s.gameLook.solid; c["gdAnim"] = s.gameLook.anim;
+    c["goalDelay"] = s.goalDelay;
     c["bright"] = s.bright; c["goalBright"] = s.goalBright; c["winSecs"] = s.winSecs;
     c["lampMode"] = s.lampMode; c["lampOn"] = s.lampOn; c["lampOff"] = s.lampOff;
     c["quiet"] = s.quiet; c["quietFrom"] = s.quietFrom; c["quietTo"] = s.quietTo;
@@ -130,7 +135,16 @@ static void applySettings() {
     auto flag = [&](const char *k, bool &v) { if (d[k].is<bool>()) v = d[k]; };
     flag("goalFx", s.goalFx); flag("shootoutFx", s.shootoutFx); flag("quiet", s.quiet);
     flag("autoUpdate", s.autoUpdate); flag("okLight", s.okLight);
-    num("mode", s.mode, 0, MODE_COUNT - 1); num("solid", s.solid, 0, SOLID_COUNT - 1); num("anim", s.anim, 0, ANIM_COUNT - 1);
+    if (d["mode"].is<int>() || d["solid"].is<int>() || d["anim"].is<int>()) {
+      int m = -1, so = -1, an = -1;
+      num("mode", m, 0, MODE_COUNT - 1); num("solid", so, 0, SOLID_COUNT - 1); num("anim", an, 0, ANIM_COUNT - 1);
+      app.ring.pick(s.look, s.gameLook, s.stripMode != LAMP_MANUAL, m, so, an);
+    }
+    const bool wasTimer = s.stripMode != LAMP_MANUAL;
+    num("stripMode", s.stripMode, 0, 2); num("stripOn", s.stripOn, 0, 1439); num("stripOff", s.stripOff, 0, 1439);
+    app.ring.timerModeChanged(s.look, wasTimer, s.stripMode != LAMP_MANUAL);
+    num("gdMode", s.gameLook.mode, 0, MODE_WARM); num("gdSolid", s.gameLook.solid, 0, SOLID_COUNT - 1); num("gdAnim", s.gameLook.anim, 0, ANIM_COUNT - 1);
+    num("goalDelay", s.goalDelay, 0, 60);
     num("bright", s.bright, 5, 100); num("goalBright", s.goalBright, 5, 100); num("winSecs", s.winSecs, 10, 600);
     num("lampMode", s.lampMode, 0, 2); num("lampOn", s.lampOn, 0, 1439); num("lampOff", s.lampOff, 0, 1439);
     num("quietFrom", s.quietFrom, 0, 1439); num("quietTo", s.quietTo, 0, 1439);

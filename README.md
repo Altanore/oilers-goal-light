@@ -8,7 +8,14 @@ gets scores from the NHL's public website. This is a fan project, not connected 
 1. Plug the lamp in. The ring shows two slow blue dots.
 2. On your phone, join the Wi-Fi network **Oilers-Lamp-Setup** and stay on it even if it says "no internet". If the setup page doesn't open by itself, turn off mobile data and open `http://192.168.4.1`.
 3. Pick your home Wi-Fi (2.4 GHz) and type its password.
-4. Put your phone back on your own Wi-Fi and open `http://oilers-lamp.local`, or the address the page showed you.
+4. The page shows the lamp's address, like `http://192.168.1.50`. Put your phone back on your own Wi-Fi, open that
+   address, and use your browser's "Add to Home screen". `http://oilers-lamp.local` also works on iPhones and most
+   computers, but not on many Android phones.
+
+If the address ever stops working, your router gave the lamp a new one. Look for `oilers-lamp` in the router's device
+list, or open `http://oilers-lamp.local` on a computer. Reserving the address in the router prevents this.
+
+Watching on an internet stream? Set **Stream delay** on the page so goals don't show before you see them.
 
 ## Buttons
 
@@ -75,7 +82,7 @@ doesn't start properly, the lamp goes back to the old one by itself. The repo ha
 | `src/game_tracker.h` | Decides what counts as a goal, win or shootout |
 | `src/nhl_parse.h` | Reads the NHL's data |
 | `src/effects.h` | All LED animations |
-| `src/schedule.h`, `src/button.h` | Lamp timer and button presses |
+| `src/schedule.h`, `src/button.h`, `src/ring.h` | Timers, button presses, what the ring shows |
 | `src/net.cpp` | Wi-Fi, score checks, updates |
 | `src/leds.cpp`, `src/web.cpp`, `src/main.cpp` | LED output, web server, everything else |
 | `web/index.html` | The settings page. Try it with `python3 test/mock.py` |
