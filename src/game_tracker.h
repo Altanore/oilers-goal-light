@@ -66,7 +66,9 @@ class GameTracker {
     } else if (s.us < base_) {
       // Either a goal was called back, or an out-of-date server answered. Only believe it
       // after several answers in a row, so a flickering feed can't celebrate one goal twice.
-      if (++drops_ >= 3) { base_ = s.us; drops_ = 0; }
+      // (Other lamps share their answers too, so it also has to last a while.)
+      if (!drops_++) dropAt_ = nowMs;
+      if (drops_ >= 3 && nowMs - dropAt_ >= 20000) { base_ = s.us; drops_ = 0; }
     } else {
       drops_ = 0;
     }
@@ -89,6 +91,7 @@ class GameTracker {
   static constexpr uint32_t RESULT_GAP_MS = 15 * 60 * 1000;
   int base_ = -1;
   int drops_ = 0;
+  uint32_t dropAt_ = 0;
   bool witnessed_ = false;
   uint32_t lastMs_ = 0;
 };

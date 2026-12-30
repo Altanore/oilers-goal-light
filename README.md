@@ -17,6 +17,15 @@ list, or open `http://oilers-lamp.local` on a computer. Reserving the address in
 
 Watching on an internet stream? Set **Stream delay** on the page so goals don't show before you see them.
 
+## More than one lamp
+
+Give each lamp a name, during setup or later on its page. "Basement" becomes `http://oilers-basement.lan` (or `.local`, `.home`).
+Lamps on the same Wi-Fi find each other, list each other on their pages, and share scores so they light up together. Each
+keeps its own settings, stream delay and skipped games.
+
+Set them up one at a time. If a second lamp is waiting for setup nearby, it uses a longer Wi-Fi name such as
+`Oilers-Lamp-Setup-4F2A`.
+
 ## Buttons
 
 | Light button | |
@@ -81,6 +90,7 @@ doesn't start properly, the lamp goes back to the old one by itself. The repo ha
 |---|---|
 | `src/game_tracker.h` | Decides what counts as a goal, win or shootout |
 | `src/nhl_parse.h` | Reads the NHL's data |
+| `src/peers.h` | Lamp names and messages between lamps |
 | `src/effects.h` | All LED animations |
 | `src/schedule.h`, `src/button.h`, `src/ring.h` | Timers, button presses, what the ring shows |
 | `src/net.cpp` | Wi-Fi, score checks, updates |

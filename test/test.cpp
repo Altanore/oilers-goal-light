@@ -5,6 +5,7 @@
 #include "../src/effects.h"
 #include "../src/game_tracker.h"
 #include "../src/nhl_parse.h"
+#include "../src/peers.h"
 #include "../src/ring.h"
 #include "../src/schedule.h"
 static int fails = 0, count = 0;
@@ -137,4 +138,23 @@ void delays() {
   r.at = 0xFFFFFF00u; q.push(r); CHECK(!q.pop(100, 1000, o)); CHECK(q.pop(1000, 1000, o)); // clock counter wraps after 49 days
   int goals = 0; for (int i = 0; i < 40; i++) { r.at = 0; r.ev = i == 0 ? EV_GOAL : 0; q.push(r); } while (q.pop(9, 0, o)) goals += o.ev & EV_GOAL; CHECK(goals == 1);
 }
-int main() { ring(); delays(); parsing(); tracker(); clocks(); buttons(); effects(); printf("%d checks, %d failed\n", count, fails); return fails != 0; }
+void names() {
+  char o[32]; auto host = [&](const char *n) { hostFromName(n, o); return o; };
+  CHECK(!strcmp(host(""), "oilers-lamp")); CHECK(!strcmp(host("Basement"), "oilers-basement")); CHECK(!strcmp(host("Mom & Dad's room!"), "oilers-mom-dads-room"));
+  CHECK(!strcmp(host("  ***  "), "oilers-lamp")); CHECK(!strcmp(host("Caf\xC3\xA9"), "oilers-caf")); CHECK(strlen(host("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) == 31);
+  char c[NAME_MAX_BYTES + 1]; cleanName("  Den\n ", c); CHECK(!strcmp(c, "Den"));
+  cleanName("abcdefghijklmnopqrstuvw\xC3\xA9zz", c); CHECK(!strcmp(c, "abcdefghijklmnopqrstuvw"));  // é would be cut in half
+  cleanName("abcdefghijklmnopqrstuv\xC3\xA9zz", c); CHECK(strlen(c) == 24);
+}
+void peers() {
+  PeerMsg m, r; m.type = 1; m.from = 7; strcpy(m.name, "Den"); strcpy(m.host, "oilers-den"); Sample s; s.phase = Phase::Live; s.us = 3; s.them = 2; s.period = 5; s.shootout = true;
+  m.setScore(2026020613, s); uint8_t b[300] = {0}; memcpy(b, &m, sizeof m);
+  CHECK(readPeer(b, sizeof m, 9, r) && r.game == 2026020613 && r.score().us == 3 && r.score().shootout && !r.score().intermission && r.score().phase == Phase::Live);
+  CHECK(readPeer(b, sizeof m + 20, 9, r)); CHECK(!readPeer(b, sizeof m, 7, r)); CHECK(!readPeer(b, sizeof m - 1, 9, r));   // newer lamp ok; own echo and cut-off not
+  strcpy(m.host, "oilers-<b>"); memcpy(b, &m, sizeof m); CHECK(!readPeer(b, sizeof m, 9, r)); b[0] = 'X'; CHECK(!readPeer(b, sizeof m, 9, r));
+  // two lamps hearing each other's answers, one of them a bit behind: exactly one goal each
+  GameTracker a, c; int ga = 0, gc = 0; uint32_t t = 1000; Sample x; x.phase = Phase::Live;
+  for (int i = 0; i < 40; i++, t += 5000) { x.us = (i % 2 ? i >= 10 : i >= 15); for (int k = 0; k < 2; k++) { ga += a.onSample(1, x, t + k) & EV_GOAL; gc += c.onSample(1, x, t + k) & EV_GOAL; } }
+  CHECK(ga == 1 && gc == 1);
+}
+int main() { names(); peers(); ring(); delays(); parsing(); tracker(); clocks(); buttons(); effects(); printf("%d checks, %d failed\n", count, fails); return fails != 0; }

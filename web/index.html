@@ -50,7 +50,7 @@ progress{width:100%;height:10px;accent-color:var(--orange)} [hidden]{display:non
 </style>
 </head>
 <body>
-<header><h1>Oilers Lamp</h1><span id="pill" class="pill" role="status">Connecting</span></header>
+<header><h1 id="title">Oilers Lamp</h1><span id="pill" class="pill" role="status">Connecting</span></header>
 <div id="errors"></div>
 
 <main id="setup" hidden>
@@ -61,6 +61,7 @@ progress{width:100%;height:10px;accent-color:var(--orange)} [hidden]{display:non
   <form id="wifiForm" hidden class="gap">
    <label for="ssid">Network name</label><input id="ssid" type="text" maxlength="32" autocapitalize="none" autocomplete="off" required>
    <div class="gap"><label for="pass">Password</label><input id="pass" type="password" maxlength="64" autocapitalize="none" autocomplete="off"></div>
+   <div class="gap"><label for="sname">Lamp name</label><input id="sname" type="text" maxlength="20" autocomplete="off" placeholder="Optional, like Basement"><small>Only needed if you have more than one lamp.</small></div>
    <label class="row"><span>Show password</span><input class="sw" type="checkbox" id="showPass"></label>
    <button class="main wide">Connect</button>
   </form>
@@ -125,6 +126,8 @@ progress{width:100%;height:10px;accent-color:var(--orange)} [hidden]{display:non
   <div class="row"><div>Time on the lamp: <b id="clock"></b><br><small id="tzName"></small></div><button id="tzBtn">Match my phone</button></div>
   <div class="row"><div>Wi-Fi: <b id="wifiName"></b><br><small id="wifiInfo"></small></div><button id="forget">Change</button></div>
   <div class="row"><div>Address for phones: <b id="addr"></b><br><small>Works on every phone and computer on this Wi-Fi. Open it once, then use your browser's "Add to Home screen". <span id="names"></span></small></div></div>
+  <div class="row"><div style="flex:1"><label for="lname">Lamp name</label><br><small>Handy if you have more than one. It also changes the easy address. The lamp restarts to use it.</small><input id="lname" type="text" maxlength="20" autocomplete="off" placeholder="Like Basement" style="margin-top:8px"></div><button id="saveName">Save</button></div>
+  <div class="row" id="peerRow"><div>Other lamps on this Wi-Fi<br><span id="peers"></span><small>They share scores, so they light up together. Each keeps its own settings, including the stream delay.</small></div></div>
   <div class="row"><div>Green "all good" blink<br><small>On the small light by the USB ports</small></div><input class="sw" type="checkbox" data-k="okLight" aria-label="Green all good blink"></div>
   <h2 class="gap">What the small light means</h2>
   <div class="lights gap">
@@ -193,6 +196,8 @@ function render(){
  const eh=S.setup&&!S.wifi.ssid?'':S.errors.map(e=>`<section class="card err"><h2>${esc(e.title)}</h2><p>${esc(e.help)}</p><small>${e.code} red blink${e.code>1?'s':''} on the lamp's small light</small></section>`).join('');
  const eb=$('#errors');if(eb.dataset.h!=eh){eb.innerHTML=eh;eb.dataset.h=eh}
  gameCard();
+ const nm=S.name?S.name+' lamp':'Oilers Lamp';$('#title').textContent=nm;document.title=nm;if($('#lname')!=document.activeElement&&!$('#lname').dataset.dirty)$('#lname').value=S.name;if(!$('#sname').dataset.set){$('#sname').value=S.name;$('#sname').dataset.set=1}
+ $('#peerRow').hidden=!S.peers.length;const ph=S.peers.map(p=>`<a style="color:#8fc1ff" href="http://${esc(p.ip)}">${esc(p.name||'Lamp without a name')}</a> <small>${esc(p.ip)}${p.host==S.host?' · same name as this one, so give one of them a different name':''}</small><br>`).join('');if($('#peers').dataset.h!=ph){$('#peers').innerHTML=ph;$('#peers').dataset.h=ph}
  $('#lamp').checked=S.lamp;$('#lampNote').textContent=['Controlled by you','On from '+nice(c.lampOn)+' to '+nice(c.lampOff),'Game days, '+nice(c.lampOn)+' to '+nice(c.lampOff)][c.lampMode];
  $$('[data-k]').forEach(e=>{if(e==document.activeElement&&e.type=='range')return;e.type=='checkbox'?e.checked=c[e.dataset.k]:e.value=c[e.dataset.k]});
  $$('[data-t]').forEach(e=>{if(e!=document.activeElement)e.value=hm(c[e.dataset.t])});
@@ -235,11 +240,13 @@ $('#gd').onchange=e=>{const[m,i]=e.target.value.split(',').map(Number);e.target.
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)act(b.dataset.do)});
 // Finds out which easy names work on the phone or computer showing this page
 async function tryNames(){
- const ok=[];await Promise.all(['oilers-lamp.lan','oilers-lamp.local','oilers-lamp.home'].map(async n=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);try{await fetch('http://'+n+'/api/state',{mode:'no-cors',cache:'no-store',signal:c.signal});ok.push(n)}catch{}clearTimeout(t)}));
- $('#names').innerHTML=ok.length?'On this device you can also use '+ok.sort().map(n=>`<a style="color:#8fc1ff" href="http://${n}">http://${n}</a>`).join(' or ')+'.':'The easier names (oilers-lamp.lan, .local and .home) don\'t work on this device.'}
+ const ok=[];await Promise.all(['lan','local','home'].map(x=>S.host+'.'+x).map(async n=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);try{await fetch('http://'+n+'/api/state',{mode:'no-cors',cache:'no-store',signal:c.signal});ok.push(n)}catch{}clearTimeout(t)}));
+ $('#names').innerHTML=ok.length?'On this device you can also use '+ok.sort().map(n=>`<a style="color:#8fc1ff" href="http://${n}">http://${n}</a>`).join(' or ')+'.':'The easier names ('+S.host+'.lan, .local and .home) don\'t work on this device.'}
 $('#sys').ontoggle=()=>{if($('#sys').open){loadLog();if(!$('#names').innerHTML)tryNames()}};
 $('#upBtn').onclick=()=>act(S.update.version?'install':'check');
 $('#tzBtn').onclick=()=>set(phoneZone()).then(()=>toast('Clock updated'));
+$('#lname').oninput=e=>e.target.dataset.dirty=1;
+$('#saveName').onclick=()=>{const e=$('#lname'),v=e.value.trim();delete e.dataset.dirty;if(v==S.name)return toast('That is already its name');$('#names').innerHTML='';set({name:v}).then(()=>toast('Saved. The lamp is restarting.'))};
 $('#restart').onclick=()=>{if(confirm('Restart the lamp?')){act('restart');toast('Restarting')}};
 $('#forget').onclick=()=>{if(confirm('Forget this Wi-Fi? The lamp restarts and makes its own network called "Oilers-Lamp-Setup". Join that with your phone to pick a new Wi-Fi.')){act('forget');toast('Look for "Oilers-Lamp-Setup" in your Wi-Fi list')}};
 $('#send').onclick=()=>{const f=$('#file').files[0];if(!f)return;const d=new FormData,x=new XMLHttpRequest,b=$('#send');d.append('f',f);b.disabled=true;
@@ -255,12 +262,12 @@ function chooseNet(s){$('#wifiForm').hidden=false;$('#ssid').value=s;(s?$('#pass
 $('#nets').onclick=e=>{const b=e.target.closest('button');if(b)chooseNet(b.dataset.s)};
 $('#other').onclick=()=>chooseNet('');
 $('#wifiForm').onsubmit=async e=>{e.preventDefault();const m=$('#wifiMsg'),b=$('#wifiForm .main');b.disabled=true;m.textContent='Connecting. This can take half a minute.';
- try{await call('/api/set',JSON.stringify(phoneZone()));await call('/api/wifi',JSON.stringify({ssid:$('#ssid').value,pass:$('#pass').value}))}catch{b.disabled=false;m.textContent="The lamp didn't answer. Check that your phone is still on the Oilers-Lamp-Setup network.";return}
+ try{S=await call('/api/set',JSON.stringify({...phoneZone(),name:$('#sname').value}));await call('/api/wifi',JSON.stringify({ssid:$('#ssid').value,pass:$('#pass').value}))}catch{b.disabled=false;m.textContent="The lamp didn't answer. Check that your phone is still on the "+(S&&S.ap||'Oilers-Lamp-Setup')+" network.";return}
  const end=Date.now()+50000;(async function wait(){
   try{const s=await call('/api/state',undefined,4000);
-   if(s.wifi.result==2){$('#nets').hidden=$('#wifiForm').hidden=$('#other').hidden=true;$('#setupHint').textContent='';m.innerHTML=`<b style="color:var(--good)">Connected!</b><br>Put your phone back on your own Wi-Fi, then open this address. Take a screenshot so you don't lose it:<br><b style="color:var(--text);font-size:1.3rem">http://${esc(s.wifi.ip)}</b><br>Once it's open, use your browser's "Add to Home screen".<br><br>These easier names may work too, depending on your phone and router:<br><b style="color:var(--text)">http://oilers-lamp.lan</b><br><b style="color:var(--text)">http://oilers-lamp.local</b><br><b style="color:var(--text)">http://oilers-lamp.home</b>`;return}
+   if(s.wifi.result==2){$('#nets').hidden=$('#wifiForm').hidden=$('#other').hidden=true;$('#setupHint').textContent='';m.innerHTML=`<b style="color:var(--good)">Connected!</b><br>Put your phone back on your own Wi-Fi, then open this address. Take a screenshot so you don't lose it:<br><b style="color:var(--text);font-size:1.3rem">http://${esc(s.wifi.ip)}</b><br>Once it's open, use your browser's "Add to Home screen".<br><br>These easier names may work too, depending on your phone and router:<br><b style="color:var(--text)">http://${esc(s.host)}.lan</b><br><b style="color:var(--text)">http://${esc(s.host)}.local</b><br><b style="color:var(--text)">http://${esc(s.host)}.home</b>`;return}
    if(s.wifi.result==3){b.disabled=false;m.textContent="That didn't work. Check the password and try again. The lamp needs a 2.4 GHz network.";return}}catch{}
-  if(Date.now()<end)setTimeout(wait,1500);else{b.disabled=false;m.textContent='If the small light on the lamp now blinks green, it worked. Put your phone back on your own Wi-Fi and open http://oilers-lamp.local'}})()};
+  if(Date.now()<end)setTimeout(wait,1500);else{b.disabled=false;m.textContent='If the small light on the lamp now blinks green, it worked. Put your phone back on your own Wi-Fi and open http://'+(S&&S.host||'oilers-lamp')+'.local'}})()};
 refresh();setInterval(refresh,3000);document.onvisibilitychange=refresh;
 </script>
 </body>

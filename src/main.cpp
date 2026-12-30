@@ -86,6 +86,9 @@ static void loadSettings() {
   static uint8_t raw[1024];
   const size_t len = prefs.getBytesLength("cfg1");
   if (len >= offsetof(Settings, goalDelay) && len <= sizeof raw && prefs.getBytes("cfg1", raw, sizeof raw) == len) memcpy(&s, raw, min(len, sizeof s));
+  s.name[sizeof s.name - 1] = 0;
+  memset(s.spare, 0, sizeof s.spare);
+  hostFromName(s.name, app.host);
   s.tz[sizeof s.tz - 1] = s.tzName[sizeof s.tzName - 1] = 0;
   for (Look *l : {&s.look, &s.gameLook})
     if (l->mode >= MODE_COUNT || l->solid >= SOLID_COUNT || l->anim >= ANIM_COUNT) *l = Look();

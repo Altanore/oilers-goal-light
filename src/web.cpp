@@ -40,6 +40,14 @@ static void sendState() {
     d["minutes"] = clockOk() ? minutesNow() : -1;
     d["uptime"] = millis() / 1000;
     d["setup"] = app.net == NetState::Setup;
+    d["name"] = s.name;
+    d["host"] = app.host;
+    d["ap"] = app.apName;
+    JsonArray pe = d["peers"].to<JsonArray>();
+    for (const Peer &p : app.peers) if (p.id) {
+      JsonObject o = pe.add<JsonObject>();
+      o["name"] = p.name; o["host"] = p.host; o["ip"] = p.ip;
+    }
     d["lamp"] = app.lampOn;
     d["show"] = (int)app.show;
     JsonObject w = d["wifi"].to<JsonObject>();
@@ -153,6 +161,16 @@ static void applySettings() {
       strlcpy(s.tzName, d["tzName"] | "Custom", sizeof s.tzName);
       setenv("TZ", s.tz, 1);
       tzset();
+    }
+    if (d["name"].is<const char *>()) {
+      char tidy[NAME_MAX_BYTES + 1];
+      cleanName(d["name"], tidy);
+      if (strcmp(tidy, s.name)) {
+        strlcpy(s.name, tidy, sizeof s.name);
+        hostFromName(s.name, app.host);
+        logf("Lamp name: %s, address http://%s.local", *s.name ? s.name : "(none)", app.host);
+        if (app.net == NetState::Online && !app.apOn) app.restart = true;  // so the router learns the new name too
+      }
     }
     if (d["skipId"].is<uint32_t>()) {
       const uint32_t id = d["skipId"];

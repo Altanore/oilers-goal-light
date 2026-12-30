@@ -25,6 +25,5 @@
 #define TEAM "EDM"
 #define NHL_API "https://api-web.nhle.com/v1"
 #define SETUP_AP "Oilers-Lamp-Setup"
-#define HOSTNAME "oilers-lamp"       // http://oilers-lamp.local
 #define DEFAULT_TZ "<ABT>6"          // Alberta: UTC-6 all year since 2026
 #define DEFAULT_TZ_NAME "America/Edmonton"

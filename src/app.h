@@ -7,6 +7,7 @@
 #include "effects.h"
 #include "game_tracker.h"
 #include "nhl_parse.h"
+#include "peers.h"
 #include "ring.h"
 #include "schedule.h"
 
@@ -33,7 +34,14 @@ struct Settings {
   uint8_t stripMode = LAMP_MANUAL;
   uint16_t stripOn = 17 * 60, stripOff = 23 * 60;
   Look gameLook;               // ring on game days, when stripMode is LAMP_GAMEDAYS
+  uint8_t spare[3] = {0};      // version 1.1 saved unused bytes here
+  char name[NAME_MAX_BYTES + 1] = "";  // for homes with more than one lamp
 };
+static_assert(offsetof(Settings, name) == 156, "saved settings layout changed");
+
+struct Peer { uint32_t id = 0, seen = 0; char name[NAME_MAX_BYTES + 1] = "", host[32] = "", ip[16] = ""; };
+static constexpr int MAX_PEERS = 8;
+
 static_assert(sizeof(Look) == 3 && offsetof(Settings, goalDelay) == 144, "saved settings layout changed");
 
 // ---------------- error codes = number of red blinks ----------------
@@ -66,6 +74,8 @@ struct App {
   bool firstSetup = false, apOn = false;
   char ssid[33] = "", ip[16] = "";
   int rssi = 0;
+  char host[32] = "oilers-lamp", apName[33] = SETUP_AP;
+  Peer peers[MAX_PEERS];       // other lamps on this network
   char newSsid[33] = "", newPass[65] = "";
   bool wifiRequest = false, forgetWifi = false;
   uint8_t wifiResult = 0;      // 0 none, 1 trying, 2 ok, 3 failed

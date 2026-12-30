@@ -7,6 +7,8 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <WiFi.h>
+#include <WiFiUdp.h>
+#include <esp_mac.h>
 #include <esp_sntp.h>
 #include <mbedtls/sha256.h>
 #include "app.h"
@@ -192,6 +194,68 @@ void revealScores() {
   }
 }
 
+// ---------------- other lamps on this network ----------------
+// Every lamp checks the scores by itself. Whichever sees news first tells the others, so they
+// light up together. Each still uses its own settings, stream delay and skipped games.
+static WiFiUDP udp;
+static bool udpOn = false;
+
+static uint32_t lampId() {
+  uint8_t mac[6] = {0};
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  return (uint32_t)mac[2] << 24 | (uint32_t)mac[3] << 16 | (uint32_t)mac[4] << 8 | mac[5];
+}
+
+static void tellPeers(uint32_t game, const Sample *s) {
+  if (!udpOn) return;
+  PeerMsg m;
+  m.type = 1;
+  m.from = lampId();
+  { Lock l; strlcpy(m.name, app.cfg.name, sizeof m.name); strlcpy(m.host, app.host, sizeof m.host); }
+  if (s) m.setScore(game, *s);
+  for (int i = 0; i < (s ? 2 : 1); i++) {  // broadcasts can get lost, so scores go twice
+    udp.beginPacket(WiFi.broadcastIP(), PEER_PORT);
+    udp.write((const uint8_t *)&m, sizeof m);
+    udp.endPacket();
+  }
+}
+
+static void heardPeer(const PeerMsg &m, const IPAddress &ip) {
+  {
+    Lock l;
+    Peer *slot = &app.peers[0];
+    for (Peer &p : app.peers) {
+      if (p.id == m.from) { slot = &p; break; }
+      if (p.seen < slot->seen) slot = &p;  // free or oldest
+    }
+    if (slot->id != m.from) logf("Found another lamp at %s", ip.toString().c_str());
+    slot->id = m.from;
+    slot->seen = millis();
+    strlcpy(slot->name, m.name, sizeof slot->name);
+    strlcpy(slot->host, m.host, sizeof slot->host);
+    strlcpy(slot->ip, ip.toString().c_str(), sizeof slot->ip);
+  }
+  if (m.type == 2 && m.game && m.game == app.activeGame && m.game == tracker.gameId) applySample(m.game, m.score());
+}
+
+static void peers() {
+  static uint32_t helloAt = 0;
+  if (!udpOn) {
+    udpOn = udp.begin(PEER_PORT);
+    if (!udpOn) return;
+    helloAt = millis() - 60000;
+  }
+  for (int i = 0; i < 20 && udp.parsePacket() > 0; i++) {
+    uint8_t buf[256];
+    const int n = udp.read(buf, sizeof buf);
+    PeerMsg m;
+    if (n > 0 && readPeer(buf, n, lampId(), m)) heardPeer(m, udp.remoteIP());
+  }
+  if (millis() - helloAt > 30000) { helloAt = millis(); tellPeers(0, nullptr); }
+  Lock l;
+  for (Peer &p : app.peers) if (p.id && millis() - p.seen > 100000) p = Peer();  // unplugged
+}
+
 static bool pollScore(uint32_t id) {
   MemSink body(400 * 1024);
   const int code = fetch(String(NHL_API) + "/gamecenter/" + id + "/boxscore", body);
@@ -200,6 +264,7 @@ static bool pollScore(uint32_t id) {
   if (!parseBoxscore(body.buf, body.len, TEAM, s)) { nhlFailed(body.len, true); return false; }
   nhlOk();
   applySample(id, s);
+  tellPeers(id, &s);
   return true;
 }
 
@@ -263,6 +328,7 @@ static void hockey() {
     if (active && app.activeGame != g.id) app.score = Sample();
     app.activeGame = active ? g.id : 0;
   }
+  if (active && tracker.finished) { finishedId = g.id; return; }  // may have come from another lamp
   if (!active || (int32_t)(ms - nextPoll) < 0) return;
 
   const bool ok = pollScore(g.id);
@@ -408,21 +474,42 @@ static void updates() {
 }
 
 // ---------------- Wi-Fi ----------------
+static void applyHost() {  // the name routers see
+  Lock l;
+  hostFromName(app.cfg.name, app.host);
+  WiFi.setHostname(app.host);
+}
+
 static void startName() {  // http://oilers-lamp.local, also during setup
   MDNS.end();
-  if (MDNS.begin(HOSTNAME)) MDNS.addService("http", "tcp", 80);
+  if (MDNS.begin(app.host)) MDNS.addService("http", "tcp", 80);
+}
+
+// The setup network keeps its simple name (it is in the printed manual) unless another lamp
+// nearby is already using it. The short wait differs per lamp, in case two are plugged in together.
+static void pickApName() {
+  const uint32_t id = lampId();
+  vTaskDelay(pdMS_TO_TICKS((id % 8) * 700));
+  const int n = WiFi.scanNetworks(false, false, false, 120);
+  bool taken = false;
+  for (int i = 0; i < n; i++) taken |= WiFi.SSID(i) == SETUP_AP;
+  WiFi.scanDelete();
+  Lock l;
+  if (taken) snprintf(app.apName, sizeof app.apName, "%s-%04X", SETUP_AP, (unsigned)(id & 0xFFFF));
+  else strlcpy(app.apName, SETUP_AP, sizeof app.apName);
 }
 
 static void apStart(bool first) {
+  pickApName();
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(SETUP_AP);
+  WiFi.softAP(app.apName);
   WiFi.AP.enableDhcpCaptivePortal();  // tells newer phones where the setup page is
   startName();
   Lock l;
   app.apOn = true;
   app.firstSetup = first;
   app.net = NetState::Setup;
-  logf("Setup network \"%s\" is on", SETUP_AP);
+  logf("Setup network \"%s\" is on", app.apName);
 }
 
 static void apStop() {
@@ -433,6 +520,7 @@ static void apStop() {
 }
 
 static void join(const char *ssid, const char *pass) {
+  applyHost();
   WiFi.disconnect();
   delay(100);
   WiFi.begin(ssid, *pass ? pass : nullptr);
@@ -542,7 +630,7 @@ void netTask(void *) {
     }  // else: main.cpp clears it once this version has proven itself
   }
   WiFi.persistent(false);
-  WiFi.setHostname(HOSTNAME);
+  applyHost();
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   if (*savedSsid) {
@@ -553,7 +641,9 @@ void netTask(void *) {
   for (;;) {
     netBeat = millis();
     wifiLoop();
+    if (WiFi.status() != WL_CONNECTED && udpOn) { udp.stop(); udpOn = false; }
     if (WiFi.status() == WL_CONNECTED && !app.restart) {
+      peers();
       if (clockOk()) {
         setErr(ERR_CLOCK, false);
         hockey();

@@ -2,7 +2,7 @@
 import http.server, json, sys, time
 mode = sys.argv[1] if len(sys.argv) > 1 else "normal"
 n = int(time.time())
-S = dict(fw="1.0.0", now=n, minutes=1065, uptime=500, setup=mode == "setup", lamp=True, show=0, gameLookOn=True,
+S = dict(fw="1.0.0", now=n, minutes=1065, uptime=500, setup=mode == "setup", lamp=True, name="Basement", host="oilers-basement", ap="Oilers-Lamp-Setup", peers=[dict(name="Den", host="oilers-den", ip="192.168.1.51"), dict(name="", host="oilers-lamp", ip="192.168.1.52")], show=0, gameLookOn=True,
   wifi=dict(ssid="" if mode == "setup" else "HomeWiFi", ip="192.168.1.50", rssi=-55, online=mode != "setup", result=0),
   game=dict(active=0, schedule=True),
   next=[dict(id=1, opp="CBJ", home=False, start=n + 9000, off=False, skip=False), dict(id=2, opp="WSH", home=False, start=n + 100000, off=False, skip=True), dict(id=3, opp="BOS", home=True, start=n + 300000, off=True, skip=False)],
@@ -24,6 +24,7 @@ class H(http.server.BaseHTTPRequestHandler):
     b = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
     if self.path == "/api/set":
       d = json.loads(b); print("SET", d, flush=True)
+      if "name" in d: S["name"] = d.pop("name"); S["host"] = "oilers-" + (S["name"].lower() or "lamp")
       if "lamp" in d: S["lamp"] = d.pop("lamp")
       if "skipId" in d:
         for g in S["next"]:
